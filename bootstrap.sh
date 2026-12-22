@@ -16,6 +16,11 @@
 #   curl -fsSL https://raw.githubusercontent.com/larszu/tally-pi/<branch>/bootstrap.sh \
 #     | sudo REPO_BRANCH=<branch> bash
 #
+# To install a fixed release, or go back to it (settings are kept):
+#
+#   curl -fsSL https://raw.githubusercontent.com/larszu/tally-pi/v0.3.0/bootstrap.sh \
+#     | sudo REPO_BRANCH=v0.3.0 bash
+#
 # The script is idempotent: re-running it updates to the current
 # REPO_BRANCH (default: main).
 
@@ -60,12 +65,18 @@ apt-get install -y --no-install-recommends \
 log "2/7 Cloning / updating repository at $REPO_DIR (branch=$REPO_BRANCH)"
 if [ -d "$REPO_DIR/.git" ]; then
     git -C "$REPO_DIR" fetch --depth 1 origin "$REPO_BRANCH"
-    git -C "$REPO_DIR" checkout -B "$REPO_BRANCH" "origin/$REPO_BRANCH"
-    git -C "$REPO_DIR" reset --hard "origin/$REPO_BRANCH"
+    # FETCH_HEAD und nicht origin/<name>: REPO_BRANCH darf auch ein Tag wie
+    # v0.3.0 sein, und dazu gibt es keinen Remote-Branch.
+    git -C "$REPO_DIR" checkout -f -B "tally-pi-installed" FETCH_HEAD
+    git -C "$REPO_DIR" reset --hard FETCH_HEAD
 else
     git clone --depth 1 --branch "$REPO_BRANCH" "$REPO_URL" "$REPO_DIR"
 fi
 cd "$REPO_DIR"
+case "$REPO_BRANCH" in
+    v[0-9]*) INSTALLED_VERSION="$REPO_BRANCH" ;;
+    *)       INSTALLED_VERSION="$REPO_BRANCH $(git rev-parse --short HEAD)" ;;
+esac
 
 log "3/7 Enabling I²C + HDMI compatibility in /boot/firmware/config.txt"
 CONFIG_TXT="/boot/firmware/config.txt"
@@ -107,6 +118,7 @@ install -m 644 setup-guide.html    /opt/pi-guide/
 # (ein Paket auf dem PYTHONPATH) steht entgegen, dass die Programme als
 # flache Dateien deployt werden und systemd sie einzeln startet.
 install -m 644 paths.py            /opt/pi-guide/
+install -m 644 update_check.py     /opt/pi-guide/
 install -m 644 paths.py            /opt/pi-status/
 install -m 644 cmd_channel.py      /opt/pi-guide/
 # `tally_actions.py` (Flanke -> ATEM/Companion, gemeinsam mit dem Numato-Watcher)
@@ -120,6 +132,7 @@ install -m 755 gpio_watcher.py     /opt/pi-guide/
 install -m 755 numato_watcher.py   /opt/pi-guide/
 install -m 755 atem_watcher.py     /opt/pi-guide/
 install -m 755 pi_status.py        /opt/pi-status/
+printf '%s\n' "$INSTALLED_VERSION" > /opt/pi-guide/version.txt
 [ -f /opt/pi-guide/bindings.json ] || echo '[]' > /opt/pi-guide/bindings.json
 [ -f /opt/pi-guide/tally.json ]   || echo '{"atem_ip":"","devices":[]}' > /opt/pi-guide/tally.json
 chmod 664 /opt/pi-guide/bindings.json /opt/pi-guide/tally.json

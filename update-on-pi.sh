@@ -8,6 +8,10 @@ log() { printf '\033[1;34m[update]\033[0m %s\n' "$*"; }
 
 log "Python-Watcher und setup-guide.html nach /opt/pi-guide"
 install -d /opt/pi-guide
+# Welcher Stand hier liegt. Ohne Git-Verzeichnis ist er nicht bekannt, und eine
+# alte Angabe stehen zu lassen waere falsch.
+git describe --tags --always > /opt/pi-guide/version.txt 2>/dev/null \
+    || rm -f /opt/pi-guide/version.txt
 # Drop timestamped backups left by earlier installer versions.
 rm -f /opt/pi-guide/*.bak.* 2>/dev/null || true
 install -m 644 setup-guide.html    /opt/pi-guide/
@@ -18,6 +22,7 @@ install -m 644 setup-guide.html    /opt/pi-guide/
 # altes Modul gelegt, und der Dienst waere beim Import gestorben. Geprueft
 # wird das in `tests/test_lokaler_start.py`.
 install -m 644 paths.py            /opt/pi-guide/
+install -m 644 update_check.py     /opt/pi-guide/
 install -m 644 cmd_channel.py      /opt/pi-guide/
 install -m 644 tally_actions.py    /opt/pi-guide/
 install -m 644 numato_io.py        /opt/pi-guide/

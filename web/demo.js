@@ -172,6 +172,10 @@
       return { id: id, state: zustandVon(geraetMit(id)) };
     }
     if (weg === "/cue") return cueAnsicht();
+    if (weg === "/update") {
+      return { installed: "Vorführung", system: "demo", auto: false, checked_at: null,
+               error: null, newer: null, release: null, file: null };
+    }
     if (lage.antworten.hasOwnProperty(weg)) return lage.antworten[weg];
     return { error: "in der Vorfuehrung nicht bedient: " + weg };
   }
@@ -214,6 +218,9 @@
                              error: grund });
       melde();
       return { ok: false, error: grund };
+    }
+    if (weg.indexOf("/update/") === 0) {
+      return { ok: false, error: "In der Vorführung gibt es nichts zu aktualisieren." };
     }
     if (weg === "/input-test") {
       var g = geraetMit(koerper.id);
