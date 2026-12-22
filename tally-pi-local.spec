@@ -49,6 +49,7 @@ versteckte_importe = [
     "paths",
     "cmd_channel",
     "tally_actions",
+    "tally_probe",
     "numato_io",
     # pyserial: der Draht zum Numato-USB-Board. `serial.tools.list_ports`
     # laedt zur Laufzeit den plattform-eigenen Zweig nach (`_windows`, `_osx`,

@@ -22,6 +22,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
 import cmd_channel  # noqa: E402
+import tally_probe  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 # Der Port. `GUIDE_PORT` gibt es, damit `run-local.py --port` nicht luegt:
@@ -1776,6 +1777,21 @@ def save_cue(cue):
         raise
 
 
+#: Die laufende Stellprobe. Nur im Arbeitsspeicher, siehe `tally_probe.py`.
+PROBE = tally_probe.Stellprobe(TALLY_STALE_S)
+
+
+def probe_view():
+    """Stand der Pruefrunde fuer die Regie, je Platz mit dem echten Tally."""
+    cfg = load_tally_config()
+    view = PROBE.stand()
+    atem = get_atem_state()
+    for p in view["places"]:
+        p["state"] = tally_state_for_device(cfg, str(p["input"]), atem)
+    view["choices"] = tally_probe.plaetze_aus(cfg)
+    return view
+
+
 TALLY_PAGE = """<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1808,12 +1824,31 @@ TALLY_PAGE = """<!doctype html>
          color:#fff;cursor:pointer}
   #sound.armed{opacity:.35}
   body:fullscreen #label,body:fullscreen #state{display:none}
+  /* Die Stellprobe liegt UNTEN und laesst die Farbflaeche darueber frei: das
+     echte Tally bleibt zu sehen. */
+  #probe{position:fixed;left:0;right:0;bottom:0;background:#F6F5F0;color:#132040;
+         padding:12px 16px max(12px,env(safe-area-inset-bottom));cursor:default}
+  #probe[hidden]{display:none}
+  #probe p{margin:0 0 10px;font-size:clamp(16px,4.6vw,24px);line-height:1.3}
+  #probe strong{font-weight:800}
+  #probeAntwort{display:flex;gap:10px;flex-wrap:wrap}
+  #probeAntwort button{flex:1 1 140px;min-height:52px;font:inherit;font-weight:700;
+         font-size:17px;border:2px solid #132040;border-radius:10px;background:none;
+         color:#132040;cursor:pointer}
+  #probeAntwort #probeOk{background:#132040;color:#F6F5F0}
 </style></head><body>
 <div id="bg" class="unknown"></div>
 <div id="big">VERBINDE ...</div>
 <div id="label">__NAME__</div>
 <div id="state">verbinde ...</div>
 <button id="sound" type="button">Ton aktivieren</button>
+<div id="probe" role="status" hidden>
+  <p><strong>TEST</strong> · Code <strong id="probeCode"></strong><br><span id="probeText"></span></p>
+  <div id="probeAntwort">
+    <button id="probeOk" type="button">Ja, stimmt</button>
+    <button id="probeFalsch" type="button">Falsche Kamera</button>
+  </div>
+</div>
 <script>
 (function(){
   var STALE_MS=__STALE_MS__, HEARTBEAT_MS=__HEARTBEAT_MS__;
@@ -1839,6 +1874,7 @@ TALLY_PAGE = """<!doctype html>
     st.textContent=state.toUpperCase();
     if(WORT[state]){ big.textContent=WORT[state]; big.classList.remove('hidden'); }
     else { big.classList.add('hidden'); }
+    probeZeigen();
     // Der Ton kommt beim EINTRITT in PGM, nicht bei jedem Herzschlag.
     if(state==='pgm' && vorher!=='pgm') alarm();
   }
@@ -1870,7 +1906,45 @@ TALLY_PAGE = """<!doctype html>
   }
   soundBtn.addEventListener('click',function(e){ e.stopPropagation(); armSound(); });
 
-  function sah(state){ lastSeen=Date.now(); set(state); }
+  // DIE STELLPROBE. Die Kennung der Seite ist gewuerfelt und gilt bis zum
+  // Neuladen; sie trennt zwei Telefone am selben Platz und sagt sonst nichts.
+  var probe=null, probeFertig='', probeTakt=null;
+  var seite=''; while(seite.length<16) seite+=Math.random().toString(36).slice(2,10);
+  var probeBox=document.getElementById('probe');
+  function probeZeigen(){
+    // Auf Sendung und ohne Verbindung hat die Anfrage nichts auf dem Schirm
+    // verloren. Gemeldet wird weiter: die Seite ist ja noch da.
+    probeBox.hidden=!probe||probeFertig===probe.round||current==='pgm'||current==='stale';
+  }
+  function probeSetzen(p){
+    var neu=p&&(!probe||probe.round!==p.round);
+    probe=p||null;
+    if(neu){
+      document.getElementById('probeCode').textContent=p.code;
+      document.getElementById('probeText').textContent=
+        'Steht dieses Gerät an '+p.name+' (Eingang '+p.input+')?';
+      probeMelden();
+    }
+    if(probe&&!probeTakt) probeTakt=setInterval(probeMelden,HEARTBEAT_MS);
+    if(!probe&&probeTakt){ clearInterval(probeTakt); probeTakt=null; }
+    probeZeigen();
+  }
+  function probeMelden(antwort){
+    if(!probe||document.hidden) return;
+    var runde=probe.round, daten={id:'__ID__',round:runde,page:seite};
+    if(antwort) daten.answer=antwort;
+    fetch('/probe/answer',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(daten)}).then(function(r){
+        // Erst wenn die Regie die Antwort hat, verschwindet die Frage.
+        if(antwort&&r.ok){ probeFertig=runde; probeZeigen(); }
+      }).catch(function(){});
+  }
+  probeBox.addEventListener('click',function(e){ e.stopPropagation(); });
+  document.getElementById('probeOk').addEventListener('click',function(){ probeMelden('ok'); });
+  document.getElementById('probeFalsch').addEventListener('click',function(){ probeMelden('wrong'); });
+  document.addEventListener('visibilitychange',function(){ probeMelden(); });
+
+  function sah(d){ lastSeen=Date.now(); set(d.state||'unknown'); probeSetzen(d.probe); }
 
   // DER WACHHUND. Ohne ihn kann die Seite eine tote Leitung nicht von einem
   // ruhigen Mischer unterscheiden -- und eine halboffene Verbindung durch ein
@@ -1882,7 +1956,7 @@ TALLY_PAGE = """<!doctype html>
   function connect(){
     try { var ev=new EventSource('/tally/stream?id=__ID__'); } catch(e){ return fallback(); }
     ev.onmessage=function(e){
-      try{ var d=JSON.parse(e.data); sah(d.state||'unknown'); }catch(_){}
+      try{ sah(JSON.parse(e.data)); }catch(_){}
     };
     ev.onerror=function(){ set('stale'); ev.close(); setTimeout(connect,2000); };
   }
@@ -1890,7 +1964,7 @@ TALLY_PAGE = """<!doctype html>
     set('stale');
     setTimeout(function poll(){
       fetch('/tally/state?id=__ID__',{cache:'no-store'}).then(r=>r.json()).then(d=>{
-        sah(d.state||'unknown'); setTimeout(poll,HEARTBEAT_MS/4);
+        sah(d); setTimeout(poll,HEARTBEAT_MS/4);
       }).catch(()=>{ set('stale'); setTimeout(poll,2000); });
     },100);
   }
@@ -2047,6 +2121,126 @@ druecken, und „angezeigt" ist nicht „gelesen".</p>
 """
 
 
+PROBE_PAGE = """<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stellprobe</title>
+<style>
+  body{margin:0;padding:20px;background:#132040;color:#E1ECEF;
+       font:16px/1.5 "Public Sans",system-ui,sans-serif}
+  main{max-width:720px;margin:0 auto}
+  h1{font-size:24px;margin:0 0 4px;color:#F6F5F0}
+  p{margin:0 0 16px;color:#B9C7D8}
+  ul{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
+  li{background:#1D324F;border-radius:10px;padding:10px 14px;display:flex;
+     align-items:center;gap:6px 14px;flex-wrap:wrap}
+  li label{display:flex;align-items:center;gap:12px;flex:1;min-height:32px;cursor:pointer}
+  li input{width:20px;height:20px;accent-color:#F6F5F0}
+  .name{flex:1 1 160px;font-weight:600;color:#F6F5F0}
+  .name small{display:block;font-weight:400;color:#B9C7D8}
+  .code{font-variant-numeric:tabular-nums;font-weight:700}
+  .stand{flex:0 0 150px;text-align:center;border-radius:8px;padding:6px 10px;
+         font-weight:700;border:1px solid rgba(246,245,240,.35)}
+  .stand.ok{background:#2F7D5C;border-color:#2F7D5C;color:#fff}
+  .stand.wrong{background:#B04A3F;border-color:#B04A3F;color:#fff}
+  .stand.offline{border-style:dashed}
+  .reihe{display:flex;gap:10px;flex-wrap:wrap}
+  button{font:inherit;font-weight:600;min-height:44px;padding:8px 18px;border-radius:10px;
+         border:1px solid rgba(246,245,240,.35);background:none;color:#F6F5F0;cursor:pointer}
+  button.haupt{background:#F6F5F0;color:#132040}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #D6402E;outline-offset:3px}
+  a{color:#E1ECEF}
+  #meldung{min-height:1.5em;margin-top:14px;color:#F6F5F0}
+  [hidden]{display:none!important}
+</style></head><body><main>
+<h1>Stellprobe</h1>
+<p id="lage" role="status">Lade …</p>
+<ul id="liste"></ul>
+<div class="reihe">
+  <button id="start" class="haupt" type="button" hidden>Prüfrunde starten</button>
+  <button id="neu" class="haupt" type="button" hidden>Neue Runde</button>
+  <button id="ende" type="button" hidden>Runde beenden</button>
+</div>
+<div id="meldung" role="alert"></div>
+<p><a href="/">Zurück zur Übersicht</a></p>
+</main>
+<script>
+(function(){
+  var WORT={open:'Offen',ok:'Bestätigt',wrong:'Falsche Kamera',offline:'Offline'};
+  var TALLY={pgm:'auf Sendung, Anfrage ausgeblendet',pvw:'Vorschau'};
+  function el(id){ return document.getElementById(id); }
+  var letzte='', abgewaehlt={}, eingaenge=[];
+
+  function zeile(p,aktiv){
+    var li=document.createElement('li'), name=document.createElement('span');
+    name.className='name'; name.textContent=p.name;
+    var klein=document.createElement('small');
+    klein.textContent='Eingang '+p.input+(aktiv&&TALLY[p.state]?' · '+TALLY[p.state]:'');
+    name.appendChild(klein);
+    if(aktiv){
+      var code=document.createElement('span'); code.className='code'; code.textContent='Code '+p.code;
+      var st=document.createElement('span'); st.className='stand '+p.status; st.textContent=WORT[p.status];
+      li.appendChild(name); li.appendChild(code); li.appendChild(st);
+    } else {
+      var lab=document.createElement('label'), box=document.createElement('input');
+      box.type='checkbox'; box.checked=!abgewaehlt[p.input];
+      box.addEventListener('change',function(){ abgewaehlt[p.input]=!box.checked; auswahl(); });
+      lab.appendChild(box); lab.appendChild(name); li.appendChild(lab);
+    }
+    return li;
+  }
+  function auswahl(){ el('start').disabled=!eingaenge.some(function(e){ return !abgewaehlt[e]; }); }
+  function zeige(d){
+    var liste=d.active?d.places:d.choices;
+    // Neu zeichnen nur bei Aenderung, sonst verliert die Tastatur jede
+    // Sekunde ihren Platz.
+    var marke=JSON.stringify([d.active,liste]);
+    if(marke!==letzte){
+      letzte=marke; el('liste').textContent='';
+      liste.forEach(function(p){ el('liste').appendChild(zeile(p,d.active)); });
+    }
+    eingaenge=liste.map(function(p){ return p.input; });
+    if(d.active){
+      var gut=d.places.filter(function(p){ return p.status==='ok'; }).length;
+      el('lage').textContent=gut+' von '+d.places.length+' Plätzen bestätigt. Endet von selbst in '+
+        Math.ceil(d.remaining_s/60)+' min.';
+    } else {
+      el('lage').textContent=liste.length
+        ? 'Welche Kameraplätze sollen sich melden? Die Tally-Seite muss dort geöffnet sein.'
+        : 'Noch keine Kamera eingerichtet. Lege sie im Tab „Tally“ an.';
+    }
+    el('start').hidden=d.active||!liste.length; el('neu').hidden=el('ende').hidden=!d.active;
+    if(!d.active) auswahl();
+  }
+  function holen(){
+    return fetch('/probe/state',{cache:'no-store'}).then(function(r){ return r.json(); })
+      .then(function(d){ zeige(d); el('liste').style.opacity=''; }).catch(function(){
+        // Ein alter Stand darf nicht wie ein aktueller aussehen.
+        el('liste').style.opacity='.35'; el('lage').textContent='Keine Verbindung zu Tally Pi.';
+      });
+  }
+  function senden(anfrage){
+    el('meldung').textContent='';
+    anfrage.then(function(r){ return r.json(); }).then(function(d){
+      if(d.error) el('meldung').textContent=d.error; else zeige(d);
+    }).catch(function(){ el('meldung').textContent='Das hat nicht geklappt. Bitte noch einmal versuchen.'; });
+  }
+  function starten(plaetze){
+    senden(fetch('/probe/start',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({inputs:plaetze})}));
+  }
+  el('start').addEventListener('click',function(){
+    starten(eingaenge.filter(function(e){ return !abgewaehlt[e]; }));
+  });
+  el('neu').addEventListener('click',function(){ starten(eingaenge); });
+  el('ende').addEventListener('click',function(){ senden(fetch('/probe/stop',{method:'POST'})); });
+  (function takt(){ holen().then(function(){ setTimeout(takt,1000); }); })();
+})();
+</script></body></html>
+"""
+
+
 def render_cue_page():
     """Die Buehnen-Seite. Rein, ohne Netz und ohne Handler.
 
@@ -2173,6 +2367,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         elif self.path == "/cue" or self.path.startswith("/cue?"):
             self._send_html(render_cue_control_page())
             return
+        elif self.path == "/probe":
+            self._send_html(PROBE_PAGE)
+            return
+        elif self.path == "/probe/state":
+            self._send_json(probe_view())
+            return
         return super().do_GET()
 
     def _query(self):
@@ -2260,8 +2460,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, "missing id")
             return
         cfg = load_tally_config()
-        state = tally_state_for_device(cfg, did)
-        self._send_json({"id": did, "state": state})
+        self._send_json(self._tally_payload(cfg, did))
+
+    def _tally_payload(self, cfg, did):
+        """Was eine Tally-Seite erfaehrt: ihr Zustand, und die Stellprobe dazu."""
+        payload = {"id": did, "state": tally_state_for_device(cfg, did)}
+        probe = PROBE.anfrage(tally_probe.platz_von(cfg, did))
+        if probe:
+            payload["probe"] = probe
+        return payload
 
     def _handle_tally_stream(self):
         did = self._device_id_from_path()
@@ -2273,7 +2480,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Accel-Buffering", "no")
         self.end_headers()
-        last_state = None
+        last_payload = None
         # BEDARF 86 — 5-Hz-Takt; gesendet wird bei ZUSTANDSWECHSEL und
         # zusaetzlich alle `TALLY_HEARTBEAT_S` auch unveraendert.
         #
@@ -2286,13 +2493,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             while True:
                 cfg = load_tally_config()
-                state = tally_state_for_device(cfg, did)
+                payload = self._tally_payload(cfg, did)
                 now = time.monotonic()
-                if tally_stream_should_send(state, last_state, now - last_sent):
-                    payload = json.dumps({"id": did, "state": state})
-                    self.wfile.write(f"data: {payload}\n\n".encode())
+                if tally_stream_should_send(payload, last_payload, now - last_sent):
+                    self.wfile.write(f"data: {json.dumps(payload)}\n\n".encode())
                     self.wfile.flush()
-                    last_state = state
+                    last_payload = payload
                     last_sent = now
                 time.sleep(0.2)
         except (BrokenPipeError, ConnectionResetError):
@@ -2417,6 +2623,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, code=400)
             return
+        if self.path.startswith("/probe/"):
+            self._handle_probe_post()
+            return
         if self.path == "/input-test":
             self._handle_input_test()
             return
@@ -2437,6 +2646,36 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(e)}, code=400)
             return
         self.send_error(404)
+
+    def _handle_probe_post(self):
+        try:
+            data = json.loads(self._read_body() or b"{}")
+            if not isinstance(data, dict):
+                raise ValueError("expected JSON object")
+            cfg = load_tally_config()
+            if self.path == "/probe/answer":
+                PROBE.melden(data.get("round"),
+                             tally_probe.platz_von(cfg, data.get("id")),
+                             data.get("page"), data.get("answer"))
+                self._send_json({"ok": True})
+                return
+            if self.path == "/probe/start":
+                PROBE.starten(cfg, data.get("inputs"))
+                log_event("probe", action="start", places=len(PROBE.stand()["places"]))
+            elif self.path == "/probe/stop":
+                stand = [p["status"] for p in PROBE.stand()["places"]]
+                PROBE.beenden()
+                # Zahlen statt Plaetze: das Protokoll bleibt, die Runde nicht.
+                log_event("probe", action="stop",
+                          **{s: stand.count(s) for s in ("ok", "open", "wrong", "offline")})
+            else:
+                self.send_error(404)
+                return
+            self._send_json(probe_view())
+        except tally_probe.AlteRunde:
+            self._send_json({"ok": False, "error": "Diese Prüfrunde ist vorbei."}, code=409)
+        except ValueError as e:
+            self._send_json({"ok": False, "error": str(e)}, code=400)
 
     def _handle_tally_out_post(self):
         # /tally-out/<bcm>/(on|off|pulse|lamp-on|lamp-off|latch-on|latch-off|release)
