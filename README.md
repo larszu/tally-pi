@@ -91,7 +91,7 @@ switcher.
 | `--atem 192.0.2.10` | connect to a real ATEM at that address |
 | `--port 8081` | serve on another port (default 8080) |
 | `--host 127.0.0.1` | this machine only (default: all interfaces, so a phone on the same network can connect) |
-| `--dir <path>` | put config and state elsewhere |
+| `--dir <path>` | put config and state elsewhere (default `.local-run`, in the ready-made build the user folder) |
 | `--no-gpio` | do not start the GPIO watchers |
 | `--open` | open the interface in the default browser |
 
@@ -107,6 +107,39 @@ needed. It is the same source, packaged with PyInstaller
 
 The macOS build is only ad-hoc-signed. On first launch, right-click and choose
 **Open**.
+
+The ready-made build keeps its settings in the user folder:
+`~/Library/Application Support/tally-pi` on macOS, `%LOCALAPPDATA%\tally-pi` on
+Windows. On its first start it copies an existing `.local-run/conf` from the
+folder it is started in.
+
+### Updates
+
+**Hilfe → Version und Updates** shows the installed version. Nothing happens
+without a click:
+
+1. **Nach Updates suchen** asks GitHub for the latest published release.
+   Drafts and pre-releases are ignored. A daily check can be switched on; it is
+   off by default and only shows a hint.
+2. **Herunterladen** (ready-made builds only) saves the package for this system
+   to the Downloads folder of the computer tally-pi runs on, and checks size and
+   SHA-256. Existing files are never overwritten.
+3. Installing is manual, after the show: quit tally-pi, keep the old program
+   folder, unzip and start the new one. The old folder is the way back.
+
+The checksum comes from GitHub together with the package. It detects damaged
+downloads; the packages are not signed.
+
+On a Raspberry Pi, run the bootstrap of the wanted release over SSH. It restarts
+the tally services and keeps cameras, GPIO mapping and settings:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/larszu/tally-pi/<tag>/bootstrap.sh \
+  | sudo REPO_BRANCH=<tag> bash
+```
+
+The same command with an earlier tag goes back. This works for releases after
+v0.2.0.
 
 ### GPIO on macOS and Windows: Numato USB adapter
 

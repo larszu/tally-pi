@@ -58,6 +58,8 @@ def main() -> int:
               file=sys.stderr)
         return 1
 
+    (WURZEL / "version.txt").write_text(version + "\n", encoding="utf-8")
+
     print(f"[build] PyInstaller laeuft ({systemname()}, Version {version}) ...")
     ergebnis = subprocess.run(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
