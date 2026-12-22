@@ -21,6 +21,7 @@ import sys
 # Verzeichnis, in dem sie liegen.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import update_check  # noqa: E402
 import cmd_channel  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
@@ -2088,6 +2089,10 @@ def render_tally_page(device_id, name):
     )
 
 
+#: Kennt die installierte Version und das letzte Ergebnis der Suche.
+UPDATER = update_check.Updater()
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(ROOT), **kw)
@@ -2142,6 +2147,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         elif self.path == "/tally-out":
             self._send_json(TALLY_OUTPUTS.state())
+            return
+        elif self.path == "/update":
+            self._send_json(UPDATER.stand())
             return
         elif self.path == "/service/pi-gpio-watcher":
             self._send_json(watcher_status())
@@ -2420,6 +2428,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/input-test":
             self._handle_input_test()
             return
+        if self.path.startswith("/update/"):
+            self._handle_update_post()
+            return
         if self.path == "/service/pi-gpio-watcher":
             body = self._read_body()
             try:
@@ -2437,6 +2448,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(e)}, code=400)
             return
         self.send_error(404)
+
+    def _handle_update_post(self):
+        try:
+            data = json.loads(self._read_body() or b"{}")
+            if not isinstance(data, dict):
+                raise ValueError("expected JSON object")
+            if self.path == "/update/check":
+                UPDATER.pruefen()
+            elif self.path == "/update/download":
+                UPDATER.laden(data.get("version"))
+                log_event("guide", action="update_download", version=data.get("version"))
+            elif self.path == "/update/settings":
+                UPDATER.automatisch_setzen(data.get("auto"))
+            else:
+                self.send_error(404)
+                return
+            self._send_json(UPDATER.stand())
+        except (update_check.UpdateFehler, ValueError, OSError) as e:
+            self._send_json({"ok": False, "error": str(e)}, code=400)
 
     def _handle_tally_out_post(self):
         # /tally-out/<bcm>/(on|off|pulse|lamp-on|lamp-off|latch-on|latch-off|release)
@@ -2717,6 +2747,7 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"[tally-out] init failed: {e}", flush=True)
     start_transition_logger()
+    UPDATER.starte_automatik()
     log_event("guide", action="start", host=host, port=PORT)
     # Threading server so SSE streams do not block other requests.
     try:

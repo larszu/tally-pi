@@ -802,6 +802,26 @@ sudo i2cdetect -y 1
 sudo systemctl restart getty@tty1</pre>
 </section>
 
+<section id="update">
+  <h2>Version und Updates</h2>
+  <div class="card">
+    <p>Installiert: <strong id="update-installed">…</strong></p>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <button type="button" id="update-check" class="btn">Nach Updates suchen</button>
+      <label style="display:inline-flex;align-items:center;gap:6px">
+        <input type="checkbox" id="update-auto"> Einmal am Tag automatisch nachsehen
+      </label>
+    </div>
+    <p id="update-status" role="status" style="margin-top:12px"></p>
+    <div id="update-release" hidden>
+      <pre id="update-notes" style="max-height:40vh;overflow:auto"></pre>
+      <p><a id="update-page" target="_blank" rel="noopener">Release-Seite öffnen</a></p>
+      <button type="button" id="update-download" class="btn primary"></button>
+    </div>
+    <div id="update-steps" hidden></div>
+  </div>
+</section>
+
 <section id="log">
   <h2>Ereignis-Log</h2>
   <p class="hint">Tally-Zustandswechsel, Konfigurations-Änderungen und ATEM-Verbindungsstatus.</p>
@@ -2371,6 +2391,104 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
 
     loadRecent().then(connectStream);
+  })();
+
+  // ── Version und Updates ──────────────────────────────────────────────────
+  // Suchen, herunterladen und einspielen sind drei Schritte. Keiner loest den
+  // naechsten aus, und das Einspielen macht immer ein Mensch.
+  (function(){
+    const el = id => document.getElementById('update-' + id);
+    let gezeigt = null;
+
+    function schritte(d){
+      const box = el('steps');
+      box.textContent = '';
+      const liste = [];
+      if (d.file) {
+        liste.push('Gespeichert auf dem Rechner, auf dem Tally Pi läuft: ' + d.file);
+        liste.push('Nach der Sendung Tally Pi beenden.');
+        liste.push('Den bisherigen Programmordner umbenennen und behalten, bis die neue Version läuft.');
+        liste.push(d.system === 'macos'
+          ? 'Das Paket entpacken und tally-pi-local mit Rechtsklick → Öffnen starten.'
+          : 'Das Paket entpacken und tally-pi-local starten.');
+        liste.push('Kameras und Einstellungen bleiben erhalten. Zurück geht es mit dem alten Ordner.');
+      } else if (d.system === 'pi' && d.newer) {
+        liste.push('Nach der Sendung per SSH auf dem Pi ausführen. Die Tally-Dienste starten dabei neu:');
+      }
+      box.hidden = !liste.length;
+      if (!liste.length) return;
+      const ol = document.createElement(d.file ? 'ol' : 'div');
+      liste.forEach(t => {
+        const li = document.createElement(d.file ? 'li' : 'p');
+        li.textContent = t; li.style.overflowWrap = 'anywhere'; ol.appendChild(li);
+      });
+      box.appendChild(ol);
+      if (!d.file) {
+        const pre = document.createElement('pre');
+        pre.textContent = 'curl -fsSL https://raw.githubusercontent.com/larszu/tally-pi/' + d.release.tag +
+          '/bootstrap.sh | sudo REPO_BRANCH=' + d.release.tag + ' bash';
+        box.appendChild(pre);
+        const p = document.createElement('p'); p.className = 'hint';
+        p.textContent = 'Kameras, GPIO-Zuordnung und Einstellungen bleiben erhalten. ' +
+          'Derselbe Befehl mit einer früheren Versionsnummer führt zurück.';
+        box.appendChild(p);
+      }
+    }
+
+    function zeige(d){
+      gezeigt = d;
+      el('installed').textContent = d.installed || 'unbekannt';
+      el('auto').checked = !!d.auto;
+      const r = d.release;
+      const gibt = r && d.newer !== false;
+      let text = '';
+      if (d.error) text = d.error + ' Die installierte Version läuft unverändert weiter.';
+      else if (r && d.newer === false) text = 'Tally Pi ist aktuell.';
+      else if (r) text = 'Version ' + r.version + ' vom ' +
+        r.date.split('-').reverse().join('.') + (d.newer ? ' ist verfügbar.' : ' ist die neueste veröffentlichte Version.');
+      el('status').textContent = text;
+      el('release').hidden = !gibt && !d.error;
+      el('notes').hidden = !gibt || !r.notes;
+      el('notes').textContent = gibt ? r.notes : '';
+      el('page').href = gibt ? r.page : (d.releases || '#');
+      el('download').style.display = gibt && r.size && !d.file ? '' : 'none';
+      if (gibt && r.size) el('download').textContent = 'Version ' + r.version + ' herunterladen (' +
+        (r.size / 1e6).toLocaleString('de-DE', {maximumFractionDigits: 0}) + ' MB)';
+      schritte(d);
+    }
+
+    async function senden(anfrage, warten){
+      const knoepfe = [el('check'), el('download')];
+      knoepfe.forEach(b => { b.disabled = true; });
+      if (warten) el('status').textContent = warten;
+      try {
+        const d = await (await anfrage).json();
+        if (d.ok === false) { zeige(gezeigt); el('status').textContent = d.error; }
+        else zeige(d);
+      } catch(e) {
+        el('status').textContent = 'Keine Verbindung zu Tally Pi.';
+      }
+      knoepfe.forEach(b => { b.disabled = false; });
+    }
+    const post = daten => ({method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify(daten || {})});
+
+    el('check').addEventListener('click', () => senden(fetch('/update/check', post()), 'Suche …'));
+    el('download').addEventListener('click', () => senden(
+      fetch('/update/download', post({version: gezeigt.release.version})), 'Lade herunter und prüfe …'));
+    el('auto').addEventListener('change', () => senden(
+      fetch('/update/settings', post({auto: el('auto').checked}))));
+
+    fetch('/update', {cache:'no-store'}).then(r => r.json()).then(d => {
+      zeige(d);
+      if (!d.newer) return;
+      // Gefunden hat es die taegliche Suche. Ein Hinweis in der Kopfzeile,
+      // kein Fenster: hier laeuft vielleicht gerade eine Sendung.
+      const a = document.createElement('a');
+      a.href = '#update'; a.className = 'pill'; a.id = 'update-hint';
+      a.textContent = 'Update ' + d.release.version;
+      document.getElementById('mini-toggle').before(a);
+    }).catch(() => { el('installed').textContent = 'unbekannt'; });
   })();
 </script>
 </body>
