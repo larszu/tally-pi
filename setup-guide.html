@@ -658,6 +658,7 @@
       <button type="button" id="tally-add" class="btn sec">+ Gerät</button>
       <button type="button" id="tally-expand-all" class="btn sec" title="Alle Geräte aufklappen">⇣ Alle auf</button>
       <button type="button" id="tally-collapse-all" class="btn sec" title="Alle Geräte zuklappen">⇡ Alle zu</button>
+      <a href="/probe" id="tally-probe" class="btn sec" title="Prüfen, ob an jeder Kamera die richtige Tally-Seite offen ist">Stellprobe</a>
     </div>
   </div>
 
@@ -1353,6 +1354,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     let atemInputs = {};
     // Per-device collapsed/expanded state, keyed by device id (or __idx_N for unsaved).
     const expandedIds = new Set();
+
+    // Die Vorfuehrung hat keine Kameras, die antworten koennten.
+    if (window.__tallyBase) document.getElementById('tally-probe').remove();
 
     function baseUrl(){
       // `window.__tallyBase` setzt NUR die Vorfuehrung auf der Projektseite

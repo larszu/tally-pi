@@ -196,6 +196,10 @@
       notiere("tally", { action: "cue", cue_kind: cue.kind });
       return cueAnsicht();
     }
+    if (weg === "/probe/answer") {
+      // Hier laeuft keine Stellprobe: sie fragt Menschen an echten Kameras.
+      return { ok: false, error: "in der Vorfuehrung laeuft keine Stellprobe" };
+    }
     if (weg === "/cue/clear") {
       cue = null; cueSenden();
       notiere("tally", { action: "cue-clear" });
