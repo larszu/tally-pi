@@ -188,6 +188,23 @@ Leave the kiosk with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd>.
 The browser tally pages are served on the local network only. Remote access
 needs a VPN or tunnel of your own; tally-pi includes none.
 
+### Camera check (Stellprobe)
+
+Before the show, `/probe` (button **Stellprobe** in the *Tally* tab) asks every
+camera position whether the right phone is in front of it.
+
+1. Choose the cameras, click **Prüfrunde starten**. Every open tally page of
+   these cameras shows a box marked TEST with camera name, input number and a
+   three-digit code. The tally colour above it stays live.
+2. The operator taps **Ja, stimmt** or **Falsche Kamera**.
+3. The control page shows each position as *Offen*, *Bestätigt*, *Falsche
+   Kamera* or *Offline* (no visible tally page for 8 s, also after a
+   confirmation).
+
+The box disappears as soon as the camera goes on air. An answer counts only for
+its own round; a round ends after 10 minutes. The check sends nothing to the
+ATEM or the GPIO outputs, and answers are kept in memory only.
+
 ### Stage cue
 
 - `/cue`: control page with a text field, three signals (info, wrap, stop)
