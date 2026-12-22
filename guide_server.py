@@ -20,8 +20,8 @@ import sys
 # systemd die Programme mit einem anderen Arbeitsverzeichnis startet als dem
 # Verzeichnis, in dem sie liegen.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import paths  # noqa: E402
 import update_check  # noqa: E402
+import paths  # noqa: E402
 import cmd_channel  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
@@ -2449,25 +2449,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         self.send_error(404)
 
-    def _handle_update_post(self):
-        try:
-            data = json.loads(self._read_body() or b"{}")
-            if not isinstance(data, dict):
-                raise ValueError("expected JSON object")
-            if self.path == "/update/check":
-                UPDATER.pruefen()
-            elif self.path == "/update/download":
-                UPDATER.laden(data.get("version"))
-                log_event("guide", action="update_download", version=data.get("version"))
-            elif self.path == "/update/settings":
-                UPDATER.automatisch_setzen(data.get("auto"))
-            else:
-                self.send_error(404)
-                return
-            self._send_json(UPDATER.stand())
-        except (update_check.UpdateFehler, ValueError, OSError) as e:
-            self._send_json({"ok": False, "error": str(e)}, code=400)
-
     def _handle_tally_out_post(self):
         # /tally-out/<bcm>/(on|off|pulse|lamp-on|lamp-off|latch-on|latch-off|release)
         #
@@ -2633,6 +2614,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             log_event("input", **plan, ok=False, error=str(e))
             self._send_json({"ok": False, "fired": False, "error": str(e)}, code=502)
+
+    def _handle_update_post(self):
+        try:
+            data = json.loads(self._read_body() or b"{}")
+            if not isinstance(data, dict):
+                raise ValueError("expected JSON object")
+            if self.path == "/update/check":
+                UPDATER.pruefen()
+            elif self.path == "/update/download":
+                UPDATER.laden(data.get("version"))
+                log_event("guide", action="update_download", version=data.get("version"))
+            elif self.path == "/update/settings":
+                UPDATER.automatisch_setzen(data.get("auto"))
+            else:
+                self.send_error(404)
+                return
+            self._send_json(UPDATER.stand())
+        except (update_check.UpdateFehler, ValueError, OSError) as e:
+            self._send_json({"ok": False, "error": str(e)}, code=400)
 
     def log_message(self, *a, **k):
         pass

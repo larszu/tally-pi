@@ -200,9 +200,6 @@
       notiere("tally", { action: "cue", cue_kind: cue.kind });
       return cueAnsicht();
     }
-    if (weg.indexOf("/update/") === 0) {
-      return { ok: false, error: "In der Vorführung gibt es nichts zu aktualisieren." };
-    }
     if (weg === "/cue/clear") {
       cue = null; cueSenden();
       notiere("tally", { action: "cue-clear" });
@@ -217,6 +214,9 @@
                              error: grund });
       melde();
       return { ok: false, error: grund };
+    }
+    if (weg.indexOf("/update/") === 0) {
+      return { ok: false, error: "In der Vorführung gibt es nichts zu aktualisieren." };
     }
     if (weg === "/input-test") {
       var g = geraetMit(koerper.id);
