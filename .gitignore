@@ -26,6 +26,9 @@ _site/
 # Das ist Laufzeit eines einzelnen Rechners und gehoert nicht ins Repo.
 .local-run/
 
+# Von scripts/build-local.py fuer das Bundle geschrieben.
+version.txt
+
 # PyInstaller: die fertigen Programme baut die Release-Action (scripts/
 # build-local.py, tally-pi-local.spec). Sie entstehen in CI neu und gehoeren
 # nicht ins Repo.

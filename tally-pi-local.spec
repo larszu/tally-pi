@@ -45,6 +45,7 @@ versteckte_importe = [
     "numato_watcher",
     "pi_status",
     "paths",
+    "update_check",
     "cmd_channel",
     "tally_actions",
     "tally_probe",
@@ -69,6 +70,8 @@ versteckte_importe = [
 daten = [
     ("setup-guide.html", "."),
     ("web", "web"),
+    # Schreibt `scripts/build-local.py`; daran erkennt das Programm sich selbst.
+    ("version.txt", "."),
 ]
 
 # Ad-hoc-Signatur auf dem Mac. Ohne irgendeine Signatur weist Gatekeeper auf

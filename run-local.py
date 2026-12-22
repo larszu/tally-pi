@@ -154,6 +154,31 @@ DEMO_ATEM = {
 }
 
 
+def arbeitsverzeichnis(angabe: str) -> Path:
+    """Wo Konfiguration und Zustand liegen.
+
+    Aus dem Quellbaum: `.local-run` im Arbeitsordner, wie immer. Das fertige
+    Programm nimmt den festen Ort des Benutzers aus `paths.py`. Vorher lag dort
+    ebenfalls `.local-run` im Arbeitsordner, und das ist unter Windows der
+    Programmordner: jedes Update haette ohne Kameras dagestanden.
+
+    Eine vorhandene alte Konfiguration wird einmal uebernommen (kopiert, nicht
+    verschoben: die alte Fassung soll weiter starten koennen).
+    """
+    if angabe:
+        return Path(angabe).resolve()
+    alt = Path(".local-run").resolve()
+    if not FROZEN or not (WINDOWS or MAC):
+        return alt
+    import paths
+    basis = Path(paths.default_dirs()[0]).parent
+    if not (basis / "conf" / "tally.json").exists() and (alt / "conf" / "tally.json").exists():
+        import shutil
+        shutil.copytree(str(alt / "conf"), str(basis / "conf"), dirs_exist_ok=True)
+        print(f"[local] Einstellungen uebernommen aus {alt / 'conf'}")
+    return basis
+
+
 def lan_adresse() -> str:
     """Die Adresse, unter der andere Geraete im selben Netz drankommen."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -336,8 +361,10 @@ def main() -> int:
         return 2
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    ap.add_argument("--dir", default=".local-run",
-                    help="Verzeichnis fuer Konfiguration und Zustand")
+    ap.add_argument("--dir", default="",
+                    help="Verzeichnis fuer Konfiguration und Zustand "
+                         "(Vorgabe: .local-run, im fertigen Programm der "
+                         "Benutzerordner)")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--host", default="0.0.0.0",
                     help="Bind-Adresse. Vorgabe: alle Schnittstellen, damit "
@@ -371,7 +398,7 @@ def main() -> int:
               f"--port {a.port + 1}`.", file=sys.stderr)
         return 2
 
-    basis = Path(a.dir).resolve()
+    basis = arbeitsverzeichnis(a.dir)
     conf, state = basis / "conf", basis / "state"
     conf.mkdir(parents=True, exist_ok=True)
     state.mkdir(parents=True, exist_ok=True)
