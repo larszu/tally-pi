@@ -34,8 +34,6 @@
 # Quellbaum sagt die Oberflaeche das an jeder betroffenen Stelle selbst — es
 # wird hier nichts nachgebildet und nichts versteckt.
 # ---------------------------------------------------------------------------
-import sys
-
 # Die drei Dienste, die `run-local.py` per `--_dienst` startet, plus die
 # Module, die sie importieren. PyInstaller findet die direkten Importe von
 # `run-local.py` selbst; diese hier kommen nur ueber einen `runpy`-String
@@ -73,12 +71,17 @@ daten = [
     ("web", "web"),
 ]
 
-# Ad-hoc-Signatur auf dem Mac — genau wie beim cable-planner. Ohne irgendeine
-# Signatur weist Gatekeeper auf Apple Silicon das Programm als "beschaedigt"
-# ab; die leere Identitaet "-" ist die kostenlose Ad-hoc-Signatur, die diese
-# Abweisung vermeidet. Eine bezahlte Notarisierung gibt es nicht, also bleibt
-# beim ersten Start der Rechtsklick -> Oeffnen noetig (steht im README).
-codesign = "-" if sys.platform == "darwin" else None
+# Ad-hoc-Signatur auf dem Mac. Ohne irgendeine Signatur weist Gatekeeper auf
+# Apple Silicon das Programm als "beschaedigt" ab. `None` heisst hier NICHT
+# "unsigniert": PyInstaller signiert dann selbst ad hoc.
+#
+# Ein ausdrueckliches "-" stand hier bis v0.2.0 und machte das Programm
+# unstartbar: PyInstaller schaltet bei jeder genannten Identitaet die Hardened
+# Runtime ein, und die laedt nur Bibliotheken derselben Team-ID. Ad hoc gibt es
+# keine, also scheiterte schon das Laden von Python. Eine bezahlte
+# Notarisierung gibt es nicht; beim ersten Start bleibt der Rechtsklick ->
+# Oeffnen noetig (steht im README).
+codesign = None
 
 a = Analysis(
     ["run-local.py"],
