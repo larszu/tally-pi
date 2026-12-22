@@ -163,7 +163,9 @@ def arbeitsverzeichnis(angabe: str) -> Path:
     Programmordner: jedes Update haette ohne Kameras dagestanden.
 
     Eine vorhandene alte Konfiguration wird einmal uebernommen (kopiert, nicht
-    verschoben: die alte Fassung soll weiter starten koennen).
+    verschoben: die alte Fassung soll weiter starten koennen). Das geht auch noch,
+    wenn der erste Start schon die unveraenderte Beispiel-Konfiguration angelegt
+    hat: wer `.local-run` erst danach daneben legt, soll sie nicht verlieren.
     """
     if angabe:
         return Path(angabe).resolve()
@@ -172,11 +174,24 @@ def arbeitsverzeichnis(angabe: str) -> Path:
         return alt
     import paths
     basis = Path(paths.default_dirs()[0]).parent
-    if not (basis / "conf" / "tally.json").exists() and (alt / "conf" / "tally.json").exists():
+    if nur_beispiel(basis / "conf") and (alt / "conf" / "tally.json").exists():
         import shutil
         shutil.copytree(str(alt / "conf"), str(basis / "conf"), dirs_exist_ok=True)
         print(f"[local] Einstellungen uebernommen aus {alt / 'conf'}")
     return basis
+
+
+def nur_beispiel(conf: Path) -> bool:
+    """Steht in `conf` nichts, was jemand eingestellt hat?"""
+    for name, vorgabe in (("tally.json", DEMO_TALLY), ("bindings.json", {"bindings": []})):
+        try:
+            if json.loads((conf / name).read_text(encoding="utf-8")) != vorgabe:
+                return False
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            return False
+    return True
 
 
 def lan_adresse() -> str:

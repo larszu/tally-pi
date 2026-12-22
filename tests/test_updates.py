@@ -284,6 +284,24 @@ class EinstellungenBleiben(Fall):
         self.ort(True)
         self.assertEqual(datei.read_text(), "neu")
 
+    def test_uebernimmt_auch_nach_einem_start_mit_der_beispiel_konfiguration(self):
+        # Windows, von v0.2.0: neuer Ordner gestartet, `.local-run` erst danach daneben gelegt.
+        conf = self.fest / "conf"
+        conf.mkdir(parents=True)
+        (conf / "tally.json").write_text(json.dumps(self.rl.DEMO_TALLY))
+        (conf / "bindings.json").write_text('{"bindings": []}')
+        self.ort(True)
+        self.assertEqual((conf / "tally.json").read_text(), "alt")
+
+    def test_eigene_einstellungen_werden_nie_ersetzt(self):
+        conf = self.fest / "conf"
+        conf.mkdir(parents=True)
+        (conf / "tally.json").write_text(json.dumps(self.rl.DEMO_TALLY))
+        for name, text in (("bindings.json", '{"bindings": [1]}'), ("tally.json", '{"devices": []}'), ("tally.json", "{")):
+            (conf / name).write_text(text)
+            self.ort(True)
+            self.assertEqual((conf / name).read_text(), text)
+
     def test_quellbaum_und_dir_bleiben_wie_sie_waren(self):
         self.assertEqual(self.ort(False), Path(".local-run").resolve())
         self.assertEqual(self.ort(True, "x"), Path("x").resolve())

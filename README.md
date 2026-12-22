@@ -110,8 +110,13 @@ The macOS build is only ad-hoc-signed. On first launch, right-click and choose
 
 The ready-made build keeps its settings in the user folder:
 `~/Library/Application Support/tally-pi` on macOS, `%LOCALAPPDATA%\tally-pi` on
-Windows. On its first start it copies an existing `.local-run/conf` from the
-folder it is started in.
+Windows. v0.2.0 and older kept them in `.local-run` in the folder they were
+started in; a new version copies `.local-run/conf` from the folder it is started
+in, as long as nothing has been set up yet.
+
+**From v0.2.0 on Windows:** that folder is the old program folder. Copy
+`.local-run` from it into the new program folder before the first start,
+otherwise tally-pi starts with the example cameras.
 
 ### Updates
 
@@ -125,7 +130,8 @@ without a click:
    to the Downloads folder of the computer tally-pi runs on, and checks size and
    SHA-256. Existing files are never overwritten.
 3. Installing is manual, after the show: quit tally-pi, keep the old program
-   folder, unzip and start the new one. The old folder is the way back.
+   folder, unzip and start the new one. The old folder is the way back. Coming
+   from v0.2.0 on Windows, copy `.local-run` over first (see above).
 
 The checksum comes from GitHub together with the package. It detects damaged
 downloads; the packages are not signed.
