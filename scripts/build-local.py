@@ -74,6 +74,17 @@ def main() -> int:
               f"PyInstaller — nicht als Erfolg durchwinken.", file=sys.stderr)
         return 1
 
+    # Gebaut heisst nicht startbar. Bis v0.2.0 brach das Mac-Programm beim Laden
+    # von Python ab, und der Bau war trotzdem gruen.
+    programm = DIST / ("tally-pi-local.exe" if systemname() == "windows"
+                       else "tally-pi-local")
+    probe = subprocess.run([str(programm), "--help"], capture_output=True, timeout=120)
+    if probe.returncode != 0:
+        print("FEHLER: das gebaute Programm startet nicht:\n"
+              + (probe.stdout + probe.stderr).decode("utf-8", "replace")[-2000:],
+              file=sys.stderr)
+        return 1
+
     RELEASE.mkdir(exist_ok=True)
     basis = RELEASE / f"tally-pi-local-{systemname()}-{version}"
     # Der Ordnername IM Zip bleibt `tally-pi-local/`: base_dir zeigt auf ihn,
