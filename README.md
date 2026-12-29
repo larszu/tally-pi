@@ -1,5 +1,7 @@
 # tally-pi
 
+[Product page](https://tally.zumpelars.de/en/) · [Downloads](https://tally.zumpelars.de/en/#download) · Free to use.
+
 **ATEM tally lamps, browser tally and GPIO trigger buttons on a Raspberry Pi.**
 
 tally-pi turns a Raspberry Pi into a small tally appliance next to
